@@ -1,0 +1,7 @@
+torch
+numpy
+gymnasium
+pygame
+pyyaml
+matplotlib
+pillow

@@ -1,0 +1,8 @@
+Agent,Dirt cleaned,Rooms fully cleaned,Steps,Energy,Turns,Collisions,Revisit rate
+Dueling Double DQN,99.1%,98.0%,41.5,52.8,22.7,0.00,8.2%
+"Dueling Double DQN, no sensors",98.0%,95.4%,46.2,57.3,22.1,5.79,7.5%
+Double DQN,99.4%,98.6%,40.8,51.9,22.1,0.00,7.3%
+DQN,99.7%,99.0%,40.1,50.9,21.6,0.00,7.1%
+Greedy (nearest dirt),100.0%,100.0%,37.3,46.1,17.6,0.00,12.4%
+Zig-zag coverage,100.0%,100.0%,109.8,128.7,37.8,0.00,26.5%
+Random,51.3%,0.2%,159.0,219.9,122.7,0.00,73.0%

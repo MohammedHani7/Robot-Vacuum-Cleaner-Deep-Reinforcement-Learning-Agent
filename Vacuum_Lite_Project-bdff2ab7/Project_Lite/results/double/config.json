@@ -1,0 +1,42 @@
+{
+  "env": {
+    "size": 6,
+    "max_steps": 120,
+    "battery": 120.0,
+    "move_cost": 1.0,
+    "turn_cost": 0.5,
+    "dirt_range": [
+      6,
+      10
+    ],
+    "furniture": 0.12
+  },
+  "reward": {
+    "clean": 1.0,
+    "finish": 5.0,
+    "step": -0.01,
+    "turn": -0.01,
+    "revisit": -0.05,
+    "collision": -0.2,
+    "new_cell": 0.02
+  },
+  "train": {
+    "total_steps": 200000,
+    "num_envs": 8,
+    "buffer_size": 50000,
+    "batch_size": 64,
+    "learn_start": 5000,
+    "train_freq": 8,
+    "gamma": 0.99,
+    "lr": 0.0005,
+    "target_update": 500,
+    "eps_start": 1.0,
+    "eps_end": 0.05,
+    "eps_fraction": 0.3,
+    "eval_every": 25000,
+    "eval_episodes": 50
+  },
+  "agent": {
+    "double": true
+  }
+}

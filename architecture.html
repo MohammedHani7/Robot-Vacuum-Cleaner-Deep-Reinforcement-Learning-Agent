@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot Vacuum · DQN Architecture</title>
+<style>
+  :root{--bg:#0e1320;--card:#1a2236;--ink:#f2f5fa;--muted:#93a0b8;--cyan:#5ab8f0;--green:#6ed67a;--amber:#ffc65a;--coral:#ff7a6b;--violet:#a78bfa}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:radial-gradient(circle at 20% 0%,#1a2542,var(--bg) 55%);color:var(--ink);font-family:"Segoe UI",system-ui,sans-serif;min-height:100vh;padding:24px 20px 40px}
+  header{text-align:center;margin-bottom:14px}
+  h1{font-size:clamp(22px,3.4vw,36px);letter-spacing:.3px}
+  header p{color:var(--muted);margin-top:4px}
+  .wrap{max-width:1180px;margin:0 auto}
+  svg{width:100%;height:auto;display:block}
+  .node rect{fill:var(--card);stroke-width:2;transition:filter .3s,opacity .3s,transform .3s}
+  .node{transition:opacity .35s;transform-box:fill-box;transform-origin:center}
+  .node text{fill:var(--ink);font-weight:700;font-size:18px;text-anchor:middle}
+  .node text.sub{fill:var(--muted);font-weight:400;font-size:13px}
+  .node.on{animation:pop .5s ease}
+  .node.on rect{filter:drop-shadow(0 0 14px currentColor)}
+  @keyframes pop{0%{transform:scale(1)}45%{transform:scale(1.06)}100%{transform:scale(1)}}
+  .wire{fill:none;stroke:#3a466a;stroke-width:2.5;marker-end:url(#tip)}
+  .wire.on{stroke:var(--cyan);stroke-dasharray:9 7;animation:flow .6s linear infinite}
+  @keyframes flow{to{stroke-dashoffset:-16}}
+  .lab{fill:var(--muted);font-size:13px;text-anchor:middle}
+  .dim .node:not(.on){opacity:.38}
+  .panel{display:flex;gap:16px;align-items:center;background:var(--card);border-radius:14px;padding:14px 18px;margin-top:8px;flex-wrap:wrap}
+  .num{width:46px;height:46px;border-radius:50%;background:var(--cyan);color:var(--bg);font-weight:800;display:grid;place-items:center;font-size:20px;flex:none}
+  .say{flex:1;min-width:240px}
+  .say b{display:block;font-size:19px}
+  .say span{color:var(--muted)}
+  button{background:#27314f;color:var(--ink);border:0;border-radius:9px;padding:10px 18px;font:600 15px "Segoe UI",sans-serif;cursor:pointer}
+  button:hover,button:focus-visible{background:var(--cyan);color:var(--bg);outline:none}
+  h2{font-size:18px;margin:26px 0 10px;text-align:center}
+  .results{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+  .res{background:var(--card);border-radius:12px;padding:14px;text-align:center;border:2px solid transparent}
+  .res.ours{border-color:var(--cyan)}
+  .res small,.res span{display:block;color:var(--muted)}
+  .res b{display:block;font-size:30px;margin:4px 0}
+  @media (prefers-reduced-motion:reduce){.node.on,.wire.on{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>How the Robot Vacuum Learns</h1>
+    <p>Dueling Double Deep Q-Network · one full step, stage by stage</p>
+  </header>
+
+  <svg id="d" viewBox="0 0 1180 640" role="img" aria-label="Architecture: room, state, CNN, Q-values, action, replay buffer, target network and update">
+    <defs>
+      <marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0L10 5L0 10z" fill="#7d8ab0"/>
+      </marker>
+    </defs>
+
+    <!-- wires -->
+    <path id="w-state" class="wire" d="M300 170H352"/>
+    <path id="w-cnn"   class="wire" d="M522 170H564"/>
+    <path id="w-q"     class="wire" d="M734 170H776"/>
+    <path id="w-act"   class="wire" d="M946 170H988"/>
+    <path id="w-back"  class="wire" d="M1070 120C1070 20 165 10 165 62"/>
+    <path id="w-mem"   class="wire" d="M165 322V450H352"/>
+    <path id="w-batch" class="wire" d="M522 490H564"/>
+    <path id="w-tgt"   class="wire" d="M861 450V398H649V450"/>
+    <path id="w-upd"   class="wire" d="M610 450V232"/>
+
+    <text class="lab" x="620" y="36">action goes to the room</text>
+    <text class="lab" x="260" y="475">state · action</text>
+    <text class="lab" x="260" y="493">reward · next state</text>
+    <text class="lab" x="755" y="388">target = reward + γ · best next value</text>
+    <text class="lab" x="598" y="320" style="text-anchor:end">update weights</text>
+
+    <!-- room -->
+    <g class="node" id="n-room" style="color:#ffc65a">
+      <rect x="30" y="70" width="270" height="250" rx="16" stroke="#ffc65a"/>
+      <text x="165" y="96">Room (environment)</text>
+    </g>
+    <foreignObject x="65" y="108" width="200" height="200">
+      <canvas xmlns="http://www.w3.org/1999/xhtml" id="room" width="400" height="400" style="width:200px;height:200px;border-radius:8px;display:block"></canvas>
+    </foreignObject>
+
+    <g class="node" id="n-state" style="color:#5ab8f0"><rect x="360" y="110" width="162" height="120" rx="14" stroke="#5ab8f0"/><text x="441" y="160">State</text><text class="sub" x="441" y="185">3 maps + 7 numbers</text></g>
+    <g class="node" id="n-cnn" style="color:#a78bfa"><rect x="572" y="110" width="162" height="120" rx="14" stroke="#a78bfa"/><text x="653" y="160">Online CNN</text><text class="sub" x="653" y="185">3 conv + 256 units</text></g>
+    <g class="node" id="n-q" style="color:#6ed67a"><rect x="784" y="110" width="162" height="120" rx="14" stroke="#6ed67a"/><text x="865" y="140">Q-values</text><g id="bars"></g></g>
+    <g class="node" id="n-act" style="color:#ff7a6b"><rect x="996" y="110" width="150" height="120" rx="14" stroke="#ff7a6b"/><text x="1071" y="150">Action</text><text id="arrow" x="1071" y="200" style="font-size:40px">↑</text></g>
+
+    <g class="node" id="n-mem" style="color:#6ed67a"><rect x="360" y="430" width="162" height="120" rx="14" stroke="#6ed67a"/><text x="441" y="478">Replay buffer</text><text class="sub" x="441" y="503">200,000 experiences</text></g>
+    <g class="node" id="n-loss" style="color:#ff7a6b"><rect x="572" y="450" width="162" height="100" rx="14" stroke="#ff7a6b"/><text x="653" y="492">Huber loss</text><text class="sub" x="653" y="517">batch of 128</text></g>
+    <g class="node" id="n-tgt" style="color:#ffc65a"><rect x="784" y="450" width="162" height="100" rx="14" stroke="#ffc65a"/><text x="865" y="492">Target CNN</text><text class="sub" x="865" y="517">copied every 1,000 updates</text></g>
+    <path class="wire" id="w-tl" d="M784 500H742"/>
+  </svg>
+
+  <div class="panel" aria-live="polite">
+    <div class="num" id="num">1</div>
+    <div class="say"><b id="title"></b><span id="text"></span></div>
+    <button id="prev" type="button">Back</button>
+    <button id="play" type="button">Pause</button>
+    <button id="next" type="button">Next</button>
+  </div>
+
+  <h2>Results on 500 unseen rooms · dirt cleaned and steps per room</h2>
+  <div class="results"><div class="res ours"><small>DQN</small><b>99.7%</b><span>40.1 steps</span></div><div class="res ours"><small>Double DQN</small><b>99.4%</b><span>40.8 steps</span></div><div class="res ours"><small>Dueling Double DQN</small><b>99.1%</b><span>41.5 steps</span></div><div class="res"><small>Greedy (hand-written)</small><b>100%</b><span>37.3 steps</span></div><div class="res"><small>Zig-zag</small><b>100%</b><span>109.8 steps</span></div></div>
+</div>
+
+<script>
+const steps = [
+  ["Observe the room", "The robot reports where the furniture, the dirt and the visited cells are.", ["n-room","n-state"], ["w-state"]],
+  ["Build the state", "Three maps centred on the robot, plus battery, progress, time and heading.", ["n-state","n-cnn"], ["w-cnn"]],
+  ["Think", "The CNN estimates how much future reward each of the four moves is worth.", ["n-cnn","n-q"], ["w-q"]],
+  ["Choose", "Take the best Q-value. During training it sometimes explores with a random move.", ["n-q","n-act"], ["w-act"]],
+  ["Act", "The robot moves. The room returns a reward and a new state.", ["n-act","n-room"], ["w-back"]],
+  ["Remember", "The experience is stored in the replay buffer.", ["n-room","n-mem"], ["w-mem"]],
+  ["Compare", "A random batch is scored: the online network picks, the target network evaluates.", ["n-mem","n-loss","n-tgt"], ["w-batch","w-tgt","w-tl"]],
+  ["Learn", "The error updates the online network, so the next choice is better.", ["n-loss","n-cnn"], ["w-upd"]],
+];
+let i = 0, playing = true, timer;
+const $ = id => document.getElementById(id);
+
+function show(k){
+  i = (k + steps.length) % steps.length;
+  const [title, text, nodes, wires] = steps[i];
+  document.querySelectorAll(".node,.wire").forEach(e => e.classList.remove("on"));
+  void $("d").getBoundingClientRect();
+  nodes.forEach(n => $(n).classList.add("on"));
+  wires.forEach(w => $(w).classList.add("on"));
+  $("d").classList.add("dim");
+  $("num").textContent = i + 1; $("title").textContent = title; $("text").textContent = text;
+  if (i === 2 || i === 3) drawBars();
+}
+function schedule(){ clearInterval(timer); if (playing) timer = setInterval(() => show(i + 1), 2600); }
+$("next").onclick = () => { show(i + 1); schedule(); };
+$("prev").onclick = () => { show(i - 1); schedule(); };
+$("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; schedule(); };
+addEventListener("keydown", e => { if (e.key === "ArrowRight") $("next").click(); if (e.key === "ArrowLeft") $("prev").click(); });
+
+/* ---- illustration of the room: a small robot following the shortest path to dirt ---- */
+const N = 8, C = 50, ctx = $("room").getContext("2d");
+const furniture = [[1,1,2,2,"#9c6b44"],[5,1,1,2,"#b0544a"],[2,5,3,1,"#4e79a7"],[6,6,1,1,"#4d8f63"]];
+const solid = (x,y) => x<0||y<0||x>=N||y>=N||furniture.some(f => x>=f[0]&&x<f[0]+f[2]&&y>=f[1]&&y<f[1]+f[3]);
+let dirt, robot, from, dir = 0, t0 = 0;
+function reset(){
+  dirt = new Set();
+  while (dirt.size < 12){ const x = Math.random()*N|0, y = Math.random()*N|0; if (!solid(x,y)) dirt.add(x+","+y); }
+  robot = [0,7]; from = [0,7];
+}
+function stepRobot(){
+  if (!dirt.size) reset();
+  const moves = [[0,-1],[0,1],[-1,0],[1,0]], seen = new Set([robot+""]), q = [[robot, null]];
+  while (q.length){
+    const [p, first] = q.shift();
+    if (first !== null && dirt.has(p[0]+","+p[1])){ dir = first; break; }
+    moves.forEach(([dx,dy], a) => {
+      const n = [p[0]+dx, p[1]+dy];
+      if (!solid(...n) && !seen.has(n+"")){ seen.add(n+""); q.push([n, first === null ? a : first]); }
+    });
+  }
+  from = robot; robot = [robot[0]+moves[dir][0], robot[1]+moves[dir][1]];
+  dirt.delete(robot[0]+","+robot[1]);
+  $("arrow").textContent = "↑↓←→"[dir];
+}
+function drawBars(){
+  // illustrative values only: the chosen move gets the tallest bar
+  const g = $("bars"); g.innerHTML = "";
+  [0,1,2,3].forEach(a => {
+    const h = a === dir ? 52 : 14 + Math.random()*26;
+    g.innerHTML += `<rect x="${806+a*32}" y="${206-h}" width="20" height="${h}" rx="3" style="fill:${a===dir?"#6ed67a":"#4a5578"};stroke:none"/><text class="sub" x="${816+a*32}" y="222">${"↑↓←→"[a]}</text>`;
+  });
+}
+function paint(now){
+  if (now - t0 > 420){ t0 = now; stepRobot(); }
+  const f = Math.min(1, (now - t0) / 320);
+  ctx.fillStyle = "#c49c6c"; ctx.fillRect(0,0,400,400);
+  ctx.strokeStyle = "#a57d52"; for (let y=25; y<400; y+=25){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(400,y); ctx.stroke(); }
+  furniture.forEach(([x,y,w,h,c]) => { ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(x*C+4, y*C+4, w*C-8, h*C-8, 12); ctx.fill(); });
+  ctx.fillStyle = "#5d4a3a";
+  dirt.forEach(k => { const [x,y] = k.split(",").map(Number); [[20,20],[30,27],[22,32],[31,18]].forEach(([a,b]) => { ctx.beginPath(); ctx.arc(x*C+a, y*C+b, 4, 0, 7); ctx.fill(); }); });
+  const x = (from[0] + (robot[0]-from[0])*f)*C + 25, y = (from[1] + (robot[1]-from[1])*f)*C + 25;
+  [["#2c303a",20],["#e2e6ec",17],["#46505f",8],["#50dcc8",4]].forEach(([c,r]) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); });
+  requestAnimationFrame(paint);
+}
+reset(); requestAnimationFrame(paint); show(0); schedule();
+</script>
+</body>
+</html>
